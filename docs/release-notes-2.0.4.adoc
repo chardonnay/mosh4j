@@ -14,6 +14,10 @@ This maintenance release updates Bouncy Castle, Maven build plugins, and the Git
 ** `actions/setup-java` goes from `6.1.0` to `6.3.0`.
 ** `softprops/action-gh-release` goes from `3.0.3` to `3.0.5`.
 
+== Interoperability
+
+`MoshRealServerInteropTest` passed against upstream `mosh-server` 1.4.0 on macOS ARM64 with JDK 21. The Mosh4J client received and rendered the server's test output over UDP.
+
 == Upgrading
 
 Change the dependency version from `2.0.3` to `2.0.4`. Mosh4J requires JDK 21 or later.
