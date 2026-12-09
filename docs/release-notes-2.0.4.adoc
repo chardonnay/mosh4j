@@ -18,6 +18,8 @@ This maintenance release updates Bouncy Castle, Maven build plugins, and the Git
 
 `MoshRealServerInteropTest` passed against upstream `mosh-server` 1.4.0 on macOS ARM64 with JDK 21. The Mosh4J client received and rendered the server's test output over UDP.
 
+The same test passed against `mosh-server` 1.4.0 with JDK 21 on Ubuntu 24.04 (amd64 and ARM64) in the manually triggered release workflow on `main`. link:https://github.com/chardonnay/mosh4j/actions/runs/48329721022[GitHub Actions run]
+
 == Upgrading
 
 Change the dependency version from `2.0.3` to `2.0.4`. Mosh4J requires JDK 21 or later.
