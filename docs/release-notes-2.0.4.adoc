@@ -1,0 +1,23 @@
+= mosh4j 2.0.4
+
+This maintenance release updates Bouncy Castle, Maven build plugins, and the GitHub Actions used to build and publish Mosh4J. The public API and Mosh wire protocol are unchanged.
+
+== Highlights
+
+* Bouncy Castle `bcprov-jdk18on` goes from `1.86` to `1.87`.
+* Maven build plugins
+** `maven-surefire-plugin` goes from `3.6.0` to `3.6.1`.
+** `maven-enforcer-plugin` goes from `3.6.3` to `3.7.0`.
+** `build-helper-maven-plugin` goes from `3.6.2` to `3.8.0`.
+** `exec-maven-plugin` goes from `3.6.4` to `3.7.0`.
+* GitHub Actions
+** `actions/setup-java` goes from `6.1.0` to `6.3.0`.
+** `softprops/action-gh-release` goes from `3.0.3` to `3.0.5`.
+
+== Upgrading
+
+Change the dependency version from `2.0.3` to `2.0.4`. Mosh4J requires JDK 21 or later.
+
+== Artifacts
+
+The GitHub release provides JARs for x86_64 (amd64) and ARM64.
