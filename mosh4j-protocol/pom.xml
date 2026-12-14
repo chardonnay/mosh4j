@@ -15,7 +15,7 @@
   <description>Protobuf definitions and generated DTOs for Mosh SSP</description>
 
   <properties>
-    <protobuf.version>4.36.2</protobuf.version>
+    <protobuf.version>4.37.0</protobuf.version>
   </properties>
 
   <dependencies>
@@ -57,7 +57,7 @@
       <plugin>
         <groupId>org.codehaus.mojo</groupId>
         <artifactId>build-helper-maven-plugin</artifactId>
-        <version>3.8.0</version>
+        <version>3.9.0</version>
         <executions>
           <execution>
             <id>add-source</id>
