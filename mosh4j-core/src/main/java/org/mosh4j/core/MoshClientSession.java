@@ -38,6 +38,7 @@ import java.util.logging.Logger;
 public class MoshClientSession {
     private static final Logger LOG = Logger.getLogger(MoshClientSession.class.getName());
     private static final int DEFAULT_UDP_RECEIVE_TIMEOUT_MS = 250;
+    private static final byte[] REMOTE_END = new byte[0];
     private static final boolean DEBUG = Boolean.parseBoolean(System.getenv("KORTTY_MOSH_DEBUG"));
 
     private final InetSocketAddress serverAddress;
@@ -52,6 +53,7 @@ public class MoshClientSession {
     private final AtomicLong instructionId = new AtomicLong(0);
     private final LinkedBlockingQueue<byte[]> hostBytesQueue = new LinkedBlockingQueue<>(2048);
     private volatile boolean running = true;
+    private volatile boolean remoteClosed = false;
     private volatile int lastTimestampReceived = 0;
     private volatile long lastReceivedServerSeq = 0;
     private volatile long lastAckedClientSeq = 0;
@@ -165,6 +167,9 @@ public class MoshClientSession {
     }
 
     private void sendWrappedUserMessage(byte[] userMsgBytes) {
+        if (!running || lastReceivedServerSeq == TransportInstruction.SHUTDOWN_STATE) {
+            return;
+        }
         long seq = sendSeq.getAndIncrement();
         long newClientState = clientStateSeq.getAndIncrement();
         long oldClientState = Math.max(0, Math.max(lastSentClientState, lastAckedClientSeq));
@@ -265,17 +270,20 @@ public class MoshClientSession {
      * Returns next raw host byte chunk if available, otherwise null.
      */
     public byte[] pollHostBytes() {
-        return hostBytesQueue.poll();
+        byte[] chunk = hostBytesQueue.poll();
+        return chunk == REMOTE_END ? null : chunk;
     }
 
     /**
      * Waits for next raw host byte chunk up to timeout.
      *
      * @param timeoutMs timeout in milliseconds
-     * @return host bytes or null if timeout elapsed
+     * @return host bytes, or null on timeout or after the remote shutdown output is drained
      */
     public byte[] takeHostBytes(long timeoutMs) throws InterruptedException {
-        return hostBytesQueue.poll(Math.max(1, timeoutMs), TimeUnit.MILLISECONDS);
+        byte[] chunk = remoteClosed ? hostBytesQueue.poll()
+                : hostBytesQueue.poll(Math.max(1, timeoutMs), TimeUnit.MILLISECONDS);
+        return chunk == REMOTE_END ? null : chunk;
     }
 
     /**
@@ -295,6 +303,11 @@ public class MoshClientSession {
         return running;
     }
 
+    /** True after the peer's shutdown state has been acknowledged. */
+    public boolean isRemoteClosed() {
+        return remoteClosed;
+    }
+
     private static int currentTimestamp() {
         return (int) (System.currentTimeMillis() & 0xFFFF);
     }
@@ -311,6 +324,7 @@ public class MoshClientSession {
     }
 
     private void sendAckOnly() {
+        if (!running) return;
         try {
             long seq = sendSeq.getAndIncrement();
             int ts = currentTimestamp();
@@ -327,6 +341,13 @@ public class MoshClientSession {
             if (DEBUG) {
                 LOG.log(Level.INFO, "MoshClientSession tx ack-only datagramSeq={0} old={1} new={2} ack={3} throwaway={4} ts={5} tsReply={6}",
                         new Object[]{seq, state, state, lastReceivedServerSeq, clientThrowaway, ts, tsReply});
+            }
+            if (ackOnly.getAckNum() == TransportInstruction.SHUTDOWN_STATE) {
+                // The native peer exits after receiving this ACK. Publish EOF only after
+                // sending it, with any final host output already queued by the receiver.
+                close();
+                remoteClosed = true;
+                hostBytesQueue.offer(REMOTE_END);
             }
         } catch (Exception e) {
             LOG.log(Level.FINE, "Failed to send ack-only packet", e);

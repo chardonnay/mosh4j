@@ -46,7 +46,8 @@ public class TransportReceiver {
         // Freshness guard: only apply a diff that actually advances our latest state.
         // applyDiff may have observable side effects (e.g. feeding terminal output), so a
         // retransmitted or out-of-order diff for an already-seen state must not re-run it.
-        if (newNum <= latestStateNum) {
+        // SSP state numbers are uint64; the shutdown state is the largest one.
+        if (Long.compareUnsigned(newNum, latestStateNum) <= 0) {
             return latestStateNum;
         }
 
@@ -61,9 +62,7 @@ public class TransportReceiver {
         latestState = newState;
         onNewState.accept(newState);
 
-        for (long i = 0; i < throwawayNum; i++) {
-            states.remove(i);
-        }
+        states.keySet().removeIf(num -> Long.compareUnsigned(num, throwawayNum) < 0);
         return latestStateNum;
     }
 

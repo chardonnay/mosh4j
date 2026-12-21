@@ -67,4 +67,28 @@ class TransportReceiverTest {
         assertEquals(2, applyCalls.get());
         assertEquals(2, newStateCalls.get());
     }
+
+    @Test
+    void acceptsUnsignedShutdownStateAndIgnoresLaterReplays() {
+        AtomicInteger applyCalls = new AtomicInteger();
+        TransportReceiver recv = new TransportReceiver((base, diff) -> {
+            applyCalls.incrementAndGet();
+            return diff;
+        }, state -> {});
+
+        assertEquals(Long.MAX_VALUE, recv.receive(
+                TransportInstruction.create(0, Long.MAX_VALUE, 0, 0, null)));
+        assertEquals(Long.MIN_VALUE, recv.receive(
+                TransportInstruction.create(Long.MAX_VALUE, Long.MIN_VALUE, 0, Long.MAX_VALUE, null)));
+
+        long shutdown = TransportInstruction.SHUTDOWN_STATE;
+        var terminal = TransportInstruction.create(Long.MIN_VALUE, shutdown, 0, Long.MIN_VALUE,
+                new byte[]{42});
+        assertEquals(shutdown, recv.receive(terminal));
+        assertArrayEquals(new byte[]{42}, recv.getLatestState());
+        assertEquals(shutdown, recv.receive(terminal));
+        assertEquals(shutdown, recv.receive(
+                TransportInstruction.create(Long.MIN_VALUE, Long.MIN_VALUE + 1, 0, 0, new byte[]{43})));
+        assertEquals(3, applyCalls.get(), "shutdown diff is applied exactly once");
+    }
 }

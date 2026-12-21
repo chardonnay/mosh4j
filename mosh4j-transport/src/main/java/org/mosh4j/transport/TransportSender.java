@@ -152,7 +152,7 @@ public class TransportSender {
         byte[] diff;
 
         if (shutdownInProgress) {
-            targetNum = -1;
+            targetNum = TransportInstruction.SHUTDOWN_STATE;
             diff = null;
             shutdownTries++;
         } else {

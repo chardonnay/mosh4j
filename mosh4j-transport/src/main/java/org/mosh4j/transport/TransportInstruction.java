@@ -16,6 +16,8 @@ import java.util.Objects;
 public final class TransportInstruction {
 
     public static final int MOSH_PROTOCOL_VERSION = 2;
+    /** Maximum uint64 state number reserved by SSP for a shutdown request. */
+    public static final long SHUTDOWN_STATE = -1L;
     private static final int MAX_FRAGMENT_SIZE = 1400;
     private static final int MAX_CHAFF_BYTES = 16;
     /** Upper bound on a serialized transport instruction; mirrors the fragment-layer decompression cap. */

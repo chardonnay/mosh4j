@@ -18,6 +18,10 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -99,6 +103,92 @@ class MoshLoopbackRoundtripTest {
                         "a newer state must still be delivered after replays were dropped");
             } finally {
                 client.close();
+            }
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    void remoteShutdownAcknowledgesFinalStateAndEndsFrontendAfterOutput() throws Exception {
+        MoshKey key = randomKey();
+        try (DatagramSocket server = new DatagramSocket(new InetSocketAddress(LOOPBACK, 0))) {
+            server.setSoTimeout(2000);
+            MoshClientSession client = new MoshClientSession(
+                    new InetSocketAddress(LOOPBACK, server.getLocalPort()), key, 80, 24);
+            try (MoshTerminalFrontend frontend = new MoshTerminalFrontend(client)) {
+                frontend.sendInitialWakeUp();
+                DatagramPacket inbound = new DatagramPacket(new byte[2048], 2048);
+                server.receive(inbound);
+                SocketAddress clientAddr = inbound.getSocketAddress();
+                SspDatagramCodec codec = new SspDatagramCodec(new SspCipher(key));
+                long shutdown = TransportInstruction.SHUTDOWN_STATE;
+
+                // A shutdown based on a missing state cannot be applied or acknowledged yet.
+                sendRaw(server, clientAddr, buildHostPacket(codec, 10, 7, shutdown, "invalid", 1));
+                assertTrue(frontend.pollOnce());
+                assertEquals(0, receiveInstruction(server, codec).getAckNum());
+                assertTrue(client.isRunning());
+                assertFalse(client.isRemoteClosed());
+                assertNull(frontend.takeHostBytes(10));
+
+                sendRaw(server, clientAddr, buildHostPacket(codec, 11, 0, shutdown, "goodbye", 2));
+                assertTrue(frontend.pollOnce());
+                assertEquals(shutdown, receiveInstruction(server, codec).getAckNum());
+                assertFalse(client.isRunning());
+                assertTrue(client.isRemoteClosed());
+                assertEquals("goodbye", asString(frontend.takeHostBytes(1000)));
+                assertThrows(MoshTerminalFrontend.SessionEndedException.class,
+                        () -> frontend.takeHostBytes(1000));
+                assertNull(frontend.pollHostBytes());
+
+                boolean finalFrameSeen = false;
+                String frame;
+                while ((frame = frontend.pollRenderedOutput()) != null) {
+                    finalFrameSeen |= frame.contains("goodbye");
+                }
+                assertTrue(finalFrameSeen, "shutdown diff must be rendered before end of output");
+                assertThrows(MoshTerminalFrontend.SessionEndedException.class,
+                        () -> frontend.takeRenderedOutput(1000));
+                assertEquals(0, frontend.pendingFrames());
+                assertFalse(frontend.pollOnce());
+            }
+        }
+    }
+
+    @Test
+    @Timeout(10)
+    void remoteShutdownWithoutHostBytesWakesBlockedFrontendReader() throws Exception {
+        MoshKey key = randomKey();
+        try (DatagramSocket server = new DatagramSocket(new InetSocketAddress(LOOPBACK, 0))) {
+            server.setSoTimeout(2000);
+            MoshClientSession client = new MoshClientSession(
+                    new InetSocketAddress(LOOPBACK, server.getLocalPort()), key, 80, 24);
+            try (MoshTerminalFrontend frontend = new MoshTerminalFrontend(client)) {
+                frontend.sendInitialWakeUp();
+                DatagramPacket inbound = new DatagramPacket(new byte[2048], 2048);
+                server.receive(inbound);
+                SspDatagramCodec codec = new SspDatagramCodec(new SspCipher(key));
+                frontend.start();
+
+                var reader = Executors.newSingleThreadExecutor();
+                try {
+                    CountDownLatch reading = new CountDownLatch(1);
+                    var completion = reader.submit(() -> {
+                        reading.countDown();
+                        assertThrows(MoshTerminalFrontend.SessionEndedException.class,
+                                () -> frontend.takeHostBytes(30_000));
+                    });
+                    assertTrue(reading.await(2, TimeUnit.SECONDS));
+
+                    long shutdown = TransportInstruction.SHUTDOWN_STATE;
+                    sendRaw(server, inbound.getSocketAddress(),
+                            buildHostPacket(codec, 10, 0, shutdown, "", 1));
+                    assertEquals(shutdown, receiveInstruction(server, codec).getAckNum());
+                    completion.get(2, TimeUnit.SECONDS);
+                    assertTrue(client.isRemoteClosed());
+                } finally {
+                    reader.shutdownNow();
+                }
             }
         }
     }
@@ -193,6 +283,15 @@ class MoshLoopbackRoundtripTest {
 
     private static void sendRaw(DatagramSocket sock, SocketAddress to, byte[] data) throws IOException {
         sock.send(new DatagramPacket(data, data.length, to));
+    }
+
+    private static Transportinstruction.Instruction receiveInstruction(DatagramSocket socket,
+                                                                      SspDatagramCodec codec) throws Exception {
+        DatagramPacket packet = new DatagramPacket(new byte[2048], 2048);
+        socket.receive(packet);
+        byte[] datagram = Arrays.copyOf(packet.getData(), packet.getLength());
+        byte[] fragment = codec.decode(datagram).getPayload();
+        return TransportInstruction.parse(new FragmentCodec().decode(fragment));
     }
 
     /** Receive (and process) any datagrams already buffered on the client, then return. */

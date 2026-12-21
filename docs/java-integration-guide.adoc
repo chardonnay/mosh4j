@@ -1205,6 +1205,7 @@ for (int row = 0; row < fb.getHeight(); row++) {
 |`sendHeartbeat()`|Send keepalive
 |`close()`|Close session
 |`isRunning()`|Check active
+|`isRemoteClosed()`|Check if the peer's shutdown was acknowledged
 |===
 
 
@@ -1229,6 +1230,8 @@ for (int row = 0; row < fb.getHeight(); row++) {
 |`isRunning()`|Check active
 |`close()`|Stop + close
 |===
+
+After the peer logs out, the frontend drains pending output and signals normal session completion through `MoshTerminalFrontend.SessionEndedException`, a subtype of `InterruptedException`. Catch it when consuming `takeHostBytes(long)` or `takeRenderedOutput(long)` in a blocking loop. Ordinary output timeouts still return `null`. Low-level clients can check `MoshClientSession.isRemoteClosed()` and drain any remaining host bytes.
 
 
 === MoshServerSession
