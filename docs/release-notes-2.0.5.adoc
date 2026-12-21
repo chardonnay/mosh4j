@@ -1,0 +1,27 @@
+= mosh4j 2.0.5
+
+This bug-fix release completes the remote logout handshake with native `mosh-server` and refreshes the build dependencies.
+
+== Highlights
+
+* Correctly compare unsigned SSP state numbers and accept the native server's shutdown state (`UINT64_MAX`).
+* Acknowledge the shutdown request, deliver any final host output, and close the UDP session.
+* Notify blocking terminal consumers of normal remote logout through `MoshTerminalFrontend.SessionEndedException`, a subtype of `InterruptedException`.
+* Expose acknowledged remote shutdown through `MoshClientSession.isRemoteClosed()`.
+* Update `protobuf-java` and the protobuf compiler to `4.37.0`, Maven Surefire to `3.7.0`, Build Helper to `3.9.0`, Exec to `3.8.0`, and `softprops/action-gh-release` to `3.0.6`.
+
+== Interoperability
+
+The Mosh4J regression tests cover unsigned shutdown states, final output delivery, and blocked terminal readers. The native `mosh-server` 1.4.0 interoperability suite includes a remote logout test. Release builds require the native server tests to pass on Ubuntu 24.04 for amd64 and ARM64.
+
+The logout fix was also verified with the published korTTY `v2.28.1` connector using a local Mosh4J build and native `mosh-server` 1.4.0 under Cygwin. SSH bootstrap, UDP terminal I/O, UTF-8, resize, recovery after interruption, and logout via `exit` and `Ctrl+D` all passed.
+
+== Upgrading
+
+Set the Mosh4J dependency version to `2.0.5` and use `protobuf-java` `4.37.0` or a compatible newer 4.x runtime. Mosh4J requires JDK 21 or later.
+
+Blocking frontend readers can catch `SessionEndedException` to handle remote logout as normal completion. Low-level callers can check `isRemoteClosed()` and drain any remaining host output.
+
+== Artifacts
+
+The GitHub release provides JARs for amd64 and ARM64.
